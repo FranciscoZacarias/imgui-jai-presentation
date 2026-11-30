@@ -549,11 +549,6 @@ recap_applied := 0;
 // Part 2: The frame
 // ---------------------------------------------------------------------------
 
-input_presses := 0;
-input_typed: UI_Text_Buffer(48);
-
-measure_sample: UI_Text_Buffer(48);
-
 slide_one_frame :: () {
   title("Part 1: One frame");
   split_begin("frame", 0.55);
@@ -561,96 +556,20 @@ slide_one_frame :: () {
     point("ui_begin: take the input, start a new tree");
     point("ui_end: output quads for the app to draw");
     point("The UI never touches the GPU, the OS or the font system");
-    ui_spacing();
+  split_next();
     heading("The app gives the UI its letters");
     code(CODE_APP_PROVIDES);
     point("The UI measures text itself: it adds up the advances");
-  split_next();
-    heading("Live: this frame's UI_Input  (click, scroll, type)");
-    if ui.input.mouse_pressed[0] {
-      input_presses += 1;
-    }
-    if ui.input.text {
-      if input_typed.count + ui.input.text.count > input_typed.data.count {
-        input_typed.count = 0;
-      }
-      memcpy(input_typed.data.data + input_typed.count, ui.input.text.data, ui.input.text.count);
-      input_typed.count += ui.input.text.count;
-    }
-    value("mouse",   tprint("mouse_pos       %", ui.input.mouse_pos));
-    value("down",    tprint("mouse_down      %", ui.input.mouse_down[0]));
-    value("pressed", tprint("mouse_pressed   % times so far", input_presses));
-    value("scroll",  tprint("scroll          %", ui.input.scroll));
-    value("text",    tprint("text            \"%\"", ui_text(*input_typed)));
-    value("dt",      tprint("dt              % ms", formatFloat(ui.input.dt * 1000.0, trailing_width = 2)));
-    ui_spacing();
-
-    heading("Live: text measured by the UI  (try the font size in the bottom bar)");
-    if !measure_sample.count  ui_text_set(*measure_sample, "Hello, Flying Rat!");
-    ui_text_input("measure_sample", *measure_sample, "type something");
-    width, height := ui_measure_text(ui_text(*measure_sample));
-    value("measured", tprint("width %, height %", cast(int) width, cast(int) height));
   split_end();
-}
-
-ctx_text: UI_Text_Buffer(64);
-ctx_canvas: Tree_Canvas;
-
-// The context's fields as invisible, zero-size nodes, only so the tree canvas can draw them.
-ctx_map :: () -> *UI_Node {
-  ctx := ctx_field("UI_Context", "ui");
-  ui_push_parent(ctx);
-    frame := ctx_field("frame_pool", "frame memory");
-    ui_push_parent(frame);
-      ctx_field("nodes", tprint("% this frame", ui.stats.nodes));
-    ui_pop_parent();
-    ctx_field("root", "the screen node");
-    ctx_field("parent_stack", tprint("% deep, right here", ui.parent_stack.count));
-    persistent := ctx_field("persistent", "kept between frames");
-    ui_push_parent(persistent);
-      ctx_field("caches", tprint("% entries", ui.caches.count));
-      ctx_field("window_order", tprint("% windows", ui.window_order.count));
-    ui_pop_parent();
-    ctx_field("hot_key",    hex(ui.hover_key));
-    ctx_field("active_key", hex(ui.active_key));
-    ctx_field("focus_key",  hex(ui.keyboard_focus_key));
-    ctx_field("quads", tprint("% (output)", ui.stats.quads));
-  ui_pop_parent();
-  return ctx;
-}
-
-ctx_field :: (name: string, text: string, loc := #caller_location) -> *UI_Node {
-  params: UI_Params;
-  params.name        = name;
-  params.text        = text;
-  params.animate     = false;
-  params.size.width  = .{ kind = .PIXELS, value = 0.0 };
-  params.size.height = .{ kind = .PIXELS, value = 0.0 };
-  return ui_node(name, 0, params, loc);
 }
 
 slide_context :: () {
   title("UI_Context: everything in one place");
-  split_begin("ctx", 0.45);
+  split_begin("ctx", 0.55);
     code(CODE_CONTEXT);
+  split_next();
     point("The library's internal state: one global");
     point("ui_begin / ui_end work on it, every widget function uses it");
-  split_next();
-    heading("Change the keys");
-    ui_text_input("ctx_text", *ctx_text, "click here to take keyboard focus");
-    ui_button("Hold me");
-    sub("while held, active_key is this button");
-    ui_spacing();
-    heading("Live: what it holds right now  (drag, wheel to zoom)");
-    ctx_root := ctx_map();
-    canvas_params: UI_Params;
-    canvas_params.name        = "Context canvas";
-    canvas_params.spacing     = UI_STACK_SPACING;
-    canvas_params.size.width  = .{ kind = .PARENT_FRACTION, value = 1.0 };
-    canvas_params.size.height = .{ kind = .PIXELS, value = column_height_left() };
-    ui_push_parent(ui_node("ctx_canvas_box", 0, canvas_params));
-      ui_tree_canvas("ctx", *ctx_canvas, ctx_root, live = true);
-    ui_pop_parent();
   split_end();
 }
 
@@ -658,7 +577,7 @@ slide_recap_2 :: () {
   title("Part 2, as code: the frame");
   split_begin("recap_2", 0.6);
     heading("The library (mock)");
-    code(MOCK_2, "A mock: the shape of it, not the real code");
+    code(MOCK_2, "Part 2 mock code");
   split_next();
     heading("The real widgets");
     ui_slider("Volume", *recap_volume, 0.0, 1.0);
@@ -688,10 +607,10 @@ anatomy_padding  := 14.0;
 anatomy_children := 3;
 anatomy_width    := 260.0;
 
-first_clickable := true;
-first_hoverable := true;
-first_draw_text := true;
-first_floating  := false;
+child_clickable := true;
+child_hoverable := true;
+child_draw_text := true;
+child_floating  := false;
 
 slide_anatomy :: () {
   title("The node: one generic primitive");
@@ -713,11 +632,11 @@ slide_anatomy :: () {
     colored_checkbox("cursor: where the next child goes", CURSOR_COLOR, *show_cursor);
     ui_spacing();
     heading("Live: Behaviour and layout");
-    ui_row_begin("first_child_flags", spacing = ui.metrics.line_height);
-      ui_checkbox("CLICKABLE", *first_clickable);
-      ui_checkbox("HOVERABLE", *first_hoverable);
-      ui_checkbox("DRAW_TEXT", *first_draw_text);
-      ui_checkbox("FLOATING",  *first_floating);
+    ui_row_begin("child_flags", spacing = ui.metrics.line_height);
+      ui_checkbox("CLICKABLE", *child_clickable);
+      ui_checkbox("HOVERABLE", *child_hoverable);
+      ui_checkbox("DRAW_TEXT", *child_draw_text);
+      ui_checkbox("FLOATING",  *child_floating);
     ui_row_end();
     ui_spacing();
 
@@ -729,7 +648,8 @@ slide_anatomy :: () {
     parent_params.size.height = .{ kind = .PIXELS, value = ui.metrics.line_height * 13.0 };
     parent := ui_node("anatomy_parent", 0, parent_params);
     ui_push_parent(parent);
-      first_child: *UI_Node;
+      hovered := "none";
+      held    := "none";
       for 0..anatomy_children - 1 {
         child := ui_box_params(ui_theme.button, ui_theme.button_border);
         child.name        = "child";
@@ -738,30 +658,28 @@ slide_anatomy :: () {
         child.size.width  = .{ kind = .PIXELS, value = anatomy_width };
         child.size.height = .{ kind = .PIXELS, value = ui_row_height() };
 
-        flags: UI_Node_Flags = .DRAW_TEXT | .TEXT_CENTER_X | .TEXT_CENTER_Y;
-        if it == 0 {
-          flags = .TEXT_CENTER_X | .TEXT_CENTER_Y;
-          if first_clickable {
-            flags |= .CLICKABLE;
-          }
-          if first_hoverable {
-            flags |= .HOVERABLE;
-          }
-          if first_draw_text {
-            flags |= .DRAW_TEXT;
-          }
-          if first_floating {
-            flags |= .FLOATING;
-            child.offset = .{ anatomy_padding + 40.0, ui_row_height() * 4.0 };
-          }
+        flags: UI_Node_Flags = .TEXT_CENTER_X | .TEXT_CENTER_Y;
+        if child_clickable {
+          flags |= .CLICKABLE;
+        }
+        if child_hoverable {
+          flags |= .HOVERABLE;
+        }
+        if child_draw_text {
+          flags |= .DRAW_TEXT;
+        }
+        if child_floating {
+          flags |= .FLOATING;
+          child.offset = .{ anatomy_padding + 40.0 + it * 30.0, ui_row_height() * (2.0 + it * 0.7) };   // stepped, so they don't cover each other
         }
         node := ui_node("anatomy_child", "c", it, flags, child);
-        if it == 0  first_child = node;
+        signal := ui_signal_from_node(node);
+        if signal.hovered  hovered = child.text;
+        if signal.held     held    = child.text;
       }
     ui_pop_parent();
 
-    signal := ui_signal_from_node(first_child);
-    value("first_signal", tprint("first child:  hovered %   held %", signal.hovered, signal.held));
+    value("child_signal", tprint("hovered: %    held: %", hovered, held));
     sub("FLOATING: leaves the layout, placed at an offset");
 
     none      := Vector4.{ 0, 0, 0, 0 };
@@ -1007,7 +925,6 @@ pointer_line :: (relation: string, node: *UI_Node, color: Vector4, loc := #calle
 
 tree_volume    := 0.6;
 tree_mute      := false;
-mini_canvas: Tree_Canvas;
 
 // The parent stack as it was at one line of mini_settings_ui, saved for the slide.
 stack_snapshot:       [32] string;
@@ -1027,7 +944,7 @@ slide_tree :: () {
     code(CODE_MINI_UI);
   split_next();
     heading("Live: that code");
-    mini := mini_settings_ui();
+    mini_settings_ui();
     ui_spacing();
     heading("The parent stack at the marked line (top first)");
     for < i: 0..stack_snapshot_count - 1 {
@@ -1035,16 +952,6 @@ slide_tree :: () {
         value("entry", tprint("[%]  %", i, stack_snapshot[i]));
       ui_pop_id();
     }
-    ui_spacing();
-    heading("The tree it builds  (drag, wheel to zoom)");
-    canvas_params: UI_Params;
-    canvas_params.name        = "Tree canvas";
-    canvas_params.spacing     = UI_STACK_SPACING;
-    canvas_params.size.width  = .{ kind = .PARENT_FRACTION, value = 1.0 };
-    canvas_params.size.height = .{ kind = .PIXELS, value = column_height_left() };
-    ui_push_parent(ui_node("mini_canvas_box", 0, canvas_params));
-      ui_tree_canvas("mini", *mini_canvas, mini, live = true);
-    ui_pop_parent();
   split_end();
 }
 
@@ -1077,7 +984,7 @@ slide_recap_3 :: () {
   title("Part 3, as code: the tree");
   split_begin("recap_3", 0.6);
     heading("The library (mock)");
-    code(MOCK_3, "A mock: the shape of it, not the real code");
+    code(MOCK_3, "Part 3 mock code");
   split_next();
     heading("The real widgets");
     ui_slider("Volume", *recap_volume, 0.0, 1.0);
@@ -1343,7 +1250,7 @@ slide_recap_4 :: () {
   title("Part 4, as code: from tree to screen");
   split_begin("recap_4", 0.6);
     heading("The library (mock)");
-    code(MOCK_4, "A mock: the shape of it, not the real code");
+    code(MOCK_4, "Part 4 mock code");
   split_next();
     heading("The real widgets");
     ui_slider("Volume", *recap_volume, 0.0, 1.0);
@@ -1484,11 +1391,8 @@ slide_windows :: () {
     heading("Windows are ordered, nodes are not");
     point("Nodes: built later = in front. Windows can't use that:");
     sub("the code builds them in the same order every frame");
-    point("The context keeps a window order: a list, back to front");
-    point("Pressing a window moves it, and its parents, to the end: the front");
-    point("Each window gets a depth range from its place in the list");
-    sub("its nodes count down inside it, as before");
-    point("Windows inside a window share the front of their parent's range");
+    point("So windows are special: the context keeps their order");
+    point("Pressing a window moves it, and everything in it, to the front");
     ui_spacing();
     heading("The one-frame delay");
     point("Hit-testing happens during the build, so the mouse owner comes from last frame");
@@ -1565,7 +1469,7 @@ slide_recap_5 :: () {
   title("Part 5, as code: state across frames");
   split_begin("recap_5", 0.6);
     heading("The library (mock)");
-    code(MOCK_5, "A mock: the shape of it, not the real code");
+    code(MOCK_5, "Part 5 mock code");
   split_next();
     heading("The real widgets");
     ui_slider("Volume", *recap_volume, 0.0, 1.0);
@@ -1716,7 +1620,7 @@ slide_recap_6 :: () {
   title("Part 6, as code: widgets on top");
   split_begin("recap_6", 0.6);
     heading("The library (mock)");
-    code(MOCK_6, "A mock: the shape of it, not the real code");
+    code(MOCK_6, "Part 6 mock code");
   split_next();
     heading("The real widgets");
     ui_slider("Volume", *recap_volume, 0.0, 1.0);
@@ -1816,102 +1720,11 @@ slide_build_your_own :: () {
   point("Then widgets: small functions that call ui_node");
 }
 
-// Questions slide: floating words that bounce off the slide's edges. A new one
-// appears every few seconds (or on a click), up to BOUNCER_MAX.
-Bouncer :: struct { id: int; pos: Vector2; vel: Vector2; color: int; text: string; }
-BOUNCER_MAX :: 64;
-bouncers:        [BOUNCER_MAX] Bouncer;
-bouncer_count   := 0;
-bouncer_next_id := 0;
-bouncer_timer   := 0.0;
-bouncer_seed    : u32 = 12345;
-
-BOUNCER_TEXTS :: string.[
-  "?", "Rats!", "UI_Node", "hot", "active", "We are not your kind", "cache hit", "immediate!",
-  "signal", "key", "quad", "60 fps", "layout", "clip", "cursor", "ui_end()", "?!", "hot & active",
-];
-
 slide_questions :: () {
   ui_spacing(ui.metrics.line_height * 8.0);
   title("Questions?");
   heading("Source code of the UI and this presentation:");
   point("https://github.com/FranciscoZacarias/imgui-jai-presentation");
-  ui_spacing();
-
-  body := slides.body;
-  area := body.inner.size;
-  if bouncer_count == 0  bouncer_add(area, "Questions?");
-
-  bouncer_timer += ui.input.dt;
-  if bouncer_timer > 4.0 {
-    bouncer_timer = 0.0;
-    bouncer_add(area, BOUNCER_TEXTS[bouncer_random() % BOUNCER_TEXTS.count]);
-  }
-
-  for * b: bouncers {
-    if it_index >= bouncer_count  break;
-    w, h := ui_measure_display(b.text);
-    size := Vector2.{ w + 24.0, h + 14.0 };
-
-    b.pos += b.vel * ui.input.dt;
-    bounced := false;
-    if b.pos.x < 0.0             { b.pos.x = 0.0;                       b.vel.x =  abs(b.vel.x); bounced = true; }
-    if b.pos.x > area.x - size.x { b.pos.x = max(0.0, area.x - size.x); b.vel.x = -abs(b.vel.x); bounced = true; }
-    if b.pos.y < 0.0             { b.pos.y = 0.0;                       b.vel.y =  abs(b.vel.y); bounced = true; }
-    if b.pos.y > area.y - size.y { b.pos.y = max(0.0, area.y - size.y); b.vel.y = -abs(b.vel.y); bounced = true; }
-    if bounced {
-      b.color += 1;
-      b.vel = bouncer_wobble(b.vel);
-    }
-
-    params: UI_Params;
-    params.name          = "bouncer";
-    params.text          = b.text;
-    params.foreground    = ui_theme.text;
-    params.background    = .{ normal = ui_plot_series_color(b.color) };
-    params.corner_radius = size.y * 0.5;
-    params.offset        = (body.inner.pos - body.rect.pos) + b.pos;
-    params.size.width    = .{ kind = .PIXELS, value = size.x };
-    params.size.height   = .{ kind = .PIXELS, value = size.y };
-    ui_push_id(b.id);
-      node := ui_node("bouncer", .FLOATING | .CLICKABLE | .HOVERABLE | .DRAW_TEXT | .TEXT_CENTER_X | .TEXT_CENTER_Y, params);
-    ui_pop_id();
-    if ui_signal_from_node(node).clicked  bouncer_add(area, BOUNCER_TEXTS[bouncer_random() % BOUNCER_TEXTS.count]);
-  }
-}
-
-bouncer_random :: () -> u32 {
-  bouncer_seed = bouncer_seed * 1664525 + 1013904223;
-  return bouncer_seed >> 8;
-}
-
-bouncer_random_float :: (low: float, high: float) -> float {
-  return low + (high - low) * cast(float) (bouncer_random() % 10000) / 10000.0;
-}
-
-// After a bounce: turn a little and change speed a little, so no two paths repeat.
-bouncer_wobble :: (vel: Vector2) -> Vector2 {
-  angle := bouncer_random_float(-0.35, 0.35);
-  c, s  := cos(angle), sin(angle);
-  turned := Vector2.{ vel.x * c - vel.y * s, vel.x * s + vel.y * c };
-  speed  := sqrt(turned.x * turned.x + turned.y * turned.y);
-  target := clamp(speed * bouncer_random_float(0.85, 1.15), 50.0, 140.0);
-  return turned * (target / max(speed, 0.001));
-}
-
-bouncer_add :: (area: Vector2, text: string) {
-  if bouncer_count >= BOUNCER_MAX  return;
-  angle := bouncer_random_float(0.0, 6.283);
-  speed := bouncer_random_float(50.0, 120.0);
-  bouncers[bouncer_count] = .{
-    id    = bouncer_next_id,
-    pos   = .{ bouncer_random_float(0.0, max(1.0, area.x * 0.7)), bouncer_random_float(0.0, max(1.0, area.y * 0.7)) },
-    vel   = .{ cos(angle) * speed, sin(angle) * speed },
-    color = cast(int) (bouncer_random() % 8),
-    text  = text,
-  };
-  bouncer_count   += 1;
-  bouncer_next_id += 1;
 }
 
 // ---------------------------------------------------------------------------
